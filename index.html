@@ -45,7 +45,7 @@ header h1{margin-right:auto}
 .d.now{box-shadow:0 0 0 3px var(--link)}
 .lock .d{cursor:cell}
 .lines{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:4px;font-size:15px}
-.lines li{display:grid;grid-template-columns:128px 1fr;gap:10px}.lines span{color:var(--mut)}
+.lines li{display:grid;grid-template-columns:128px 1fr;gap:10px}.lines span{color:var(--mut)}.lnk{border:0;background:none;padding:0;min-height:32px;text-align:left;font-weight:700}.lnk u{font-weight:500;color:var(--link)}
 .band{padding-block:clamp(28px,4vw,52px)}
 .hd{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:18px}
 .sug{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
@@ -115,6 +115,8 @@ dialog::backdrop{background:#070b13b0}
 <div class="bar" id="phRow" style="margin:0"><button type="button" id="phB">Eigene Fotos hochladen</button><button type="button" id="phX">Foto entfernen</button><input type="file" id="phF" accept="image/*" multiple hidden></div>
 <label class="f">Was macht ihr?<input id="eTitle" required maxlength="80" placeholder="z. B. Zoo mit Oma"></label>
 <div class="two"><label class="f">Von<input type="date" id="eStart" required min="2027-01-01" max="2035-12-31"></label><label class="f">Bis<input type="date" id="eEnd" required min="2027-01-01" max="2035-12-31"></label></div>
+<div class="bar" id="eMove" style="margin:0"><button type="button" data-mv="-1">1 Tag früher</button><button type="button" data-mv="1">1 Tag später</button><button type="button" data-len="-1">1 Tag kürzer</button><button type="button" data-len="1">1 Tag länger</button></div>
+<div class="bar" id="eAlt" style="margin:0"></div>
 <div class="bar" style="margin:0"><span>Besten Termin im Monat setzen:</span><button type="button" data-q="tag">1 Tag</button><button type="button" data-q="we">Wochenende</button><button type="button" data-q="kurz">3 bis 5 Tage</button><button type="button" data-q="woche">1 Woche</button><button type="button" data-q="lang">2 Wochen</button></div>
 <p id="eInfo" role="status"></p>
 <div class="two"><label class="f">Ort<input id="ePlace" maxlength="120"></label><label class="f">Abfahrt<input type="time" id="eTime"></label></div>
@@ -200,7 +202,7 @@ const ferien=s=>(SCHOOL[set.state]||[]).find(f=>'20'+f[0]<=s&&s<='20'+f[1])?.[2]
 const tripOn=(s,l=trips)=>l.find(t=>t.start<=s&&s<=t.end),off=s=>set.free.includes(wd(s))||!!pub(s);
 const FEST=['01-01','12-24','12-25','12-26','12-31'];
 /* Bewertet jeden möglichen Termin: freie Tage gut, Urlaubstage kosten, Schultage und Gesperrtes fallen raus */
-function best(m,dur,extra=[],n=4,y=S.y){
+function best(m,dur,extra=[],n=4,y=S.y,near=false){
  const all=trips.concat(extra),lens=dur==='tag'?[1]:dur==='we'?[2,3,4]:dur==='kurz'?[3,4,5]:dur==='lang'?[16,14]:[9,7],out=[],t0=today();
  for(let s=first(m,y);s<=last(m,y);s=add(s,1))for(const len of lens){
   const e=add(s,len-1);if(e>END||s<t0)continue;
@@ -220,7 +222,7 @@ function best(m,dur,extra=[],n=4,y=S.y){
   hs.length&&why.push(hs.join(', '));fe&&why.push(fe);if(school&&dur!=='tag')why.push('Schulfrei bitte prüfen');
   if(!why.length)why.push(off(s)&&wd(s)===5?'Freier Samstag, Sonntag zum Ausruhen':'Freier '+WDL[wd(s)]);
   out.push({s,e,q,why:why.join(' · '),len})}
- out.sort((a,b)=>b.q-a.q);const r=[];for(const c of out){if(r.length>=n)break;if(!r.some(x=>x.s<=c.e&&c.s<=x.e))r.push(c)}return r}
+ out.sort((a,b)=>b.q-a.q);const r=[];for(const c of out){if(r.length>=n)break;if(!r.some(x=>near?Math.abs(diff(x.s,c.s))<3:x.s<=c.e&&c.s<=x.e))r.push(c)}return r}
 const DUR={tag:'1 Tag',we:'Wochenende',kurz:'3 bis 5 Tage',woche:'1 Woche',lang:'2 Wochen'};
 const segH=(id,o,v)=>`<div class="seg" id="${id}" role="group">${Object.entries(o).map(([k,t])=>`<button data-k="${k}" aria-pressed="${k===v}">${t}</button>`).join('')}</div>`;
 
@@ -241,10 +243,10 @@ function vMonth(){
  let cells='';for(let i=0;i<wd(first(m));i++)cells+='<span></span>';
  for(let s=first(m);s<=last(m);s=add(s,1)){const x=tripOn(s),p=pub(s),f=ferien(s),b=days[s]?.busy;
   cells+=`<button class="d${f?' fer':''}${p?' pub':''}${b?' busy':''}${x?' trip pic':''}${x?.status==='idee'?' idee':''}${s===now?' now':''}" data-d="${s}" aria-label="${WDL[wd(s)]}, ${+s.slice(8)}. ${name}${p?', '+p:''}${f?', '+f:''}${b?', gesperrt':''}${x?', '+esc(x.title):''}"><span>${+s.slice(8)}</span>${x?small(x):''}${dayItems(s).some(i=>i.rep!=='d')?'<em></em>':''}</button>`}
- const li=[...mt.map(x=>[fr(x.start,x.end),`<b>${esc(x.title)}</b>${x.place?', '+esc(x.place):''}`,x.start]),...Object.keys(pubs(S.y)).filter(s=>mo(s)===m).map(s=>[fd(s),pub(s),s]),...(SCHOOL[set.state]||[]).filter(f=>'20'+f[0]<=last(m)&&'20'+f[1]>=first(m)).map(f=>{const a='20'+f[0],b='20'+f[1];return[a<first(m)?'bis '+fd(b):fr(a,b),f[2]+' (getönt)',a]})].sort((a,b)=>a[2]<b[2]?-1:1);
+ const li=[...mt.map(x=>[fr(x.start,x.end),`<button class="lnk" data-t="${x.id}">${esc(x.title)}${x.place?', '+esc(x.place):''} <u>ändern</u></button>`,x.start]),...Object.keys(pubs(S.y)).filter(s=>mo(s)===m).map(s=>[fd(s),pub(s),s]),...(SCHOOL[set.state]||[]).filter(f=>'20'+f[0]<=last(m)&&'20'+f[1]>=first(m)).map(f=>{const a='20'+f[0],b='20'+f[1];return[a<first(m)?'bis '+fd(b):fr(a,b),f[2]+' (getönt)',a]})].sort((a,b)=>a[2]<b[2]?-1:1);
  const sg=best(m,S.dur),d=t?diff(now,t.start):0,past=last(m)<now;
  const idl=(aiIdeas[S.y+'-'+m]||[]).concat(ideas.map(([title,scene,dur])=>({title,scene,dur})));
- return`<section id="month"><div id="hero" class="pic">${pic(mp(m)||t||{scene:sc})}<div class="in"><b>${name}</b><span style="font-size:24px;font-weight:700">${S.y}</span>${ready?`<div style="position:absolute;right:16px;top:16px"><button id="mPicB" style="text-shadow:none;color:var(--ink)">Bild ändern</button></div>`:''}<div class="btm">${!ready?'Kalender wird geladen …':t?`<strong>${esc(t.title)}</strong>${fr(t.start,t.end)}${d>0?`, noch ${d} ${d===1?'Tag':'Tage'}`:d===0?', heute':''}<div style="margin-top:10px"><button data-t="${t.id}" style="text-shadow:none;color:var(--ink)">Ausflug öffnen</button></div>`:'<strong>Noch kein Ausflug geplant</strong>'+(past?'':'Tippe auf einen Tag oder nimm einen Vorschlag.')}</div></div></div>
+ return`<section id="month"><div id="hero" class="pic">${pic(mp(m)||t||{scene:sc})}<div class="in"><b>${name}</b><span style="font-size:24px;font-weight:700">${S.y}</span>${ready?`<div style="position:absolute;right:16px;top:16px"><button id="mPicB" style="text-shadow:none;color:var(--ink)">Bild ändern</button></div>`:''}<div class="btm">${!ready?'Kalender wird geladen …':t?`<strong>${esc(t.title)}</strong>${fr(t.start,t.end)}${d>0?`, noch ${d} ${d===1?'Tag':'Tage'}`:d===0?', heute':''}<div style="margin-top:10px"><button data-t="${t.id}" style="text-shadow:none;color:var(--ink)">Ausflug ändern</button></div>`:'<strong>Noch kein Ausflug geplant</strong>'+(past?'':'Tippe auf einen Tag oder nimm einen Vorschlag.')}</div></div></div>
  <div class="cal${S.lock?' lock':''}"><div class="bar"><button class="sq" data-go="-1" aria-label="Voriger Monat" ${m||S.y>Y0?'':'disabled'}>‹</button><button class="sq" data-go="1" aria-label="Nächster Monat" ${m<11||S.y<Y1?'':'disabled'}>›</button><select id="mSel" aria-label="Monat" style="width:auto">${MON.map((x,i)=>`<option value="${i}" ${i===m?'selected':''}>${x[0]}</option>`).join('')}</select>${yearSel()}<button class="sp ${S.lock?'pri':''}" id="lock" aria-pressed="${S.lock}">${S.lock?'Fertig':'Tage sperren'}</button></div>
  ${S.lock?'<p style="margin-bottom:10px">Tippe auf Tage, an denen ihr nicht könnt. Sie werden nie vorgeschlagen.</p>':''}
  <div class="grid">${WD.map(x=>`<i>${x}</i>`).join('')}${cells}</div>
@@ -286,11 +288,16 @@ function pullProg(){$('eProg').querySelectorAll('input').forEach(i=>cur.prog[i.d
 function edProg(){pullProg();const a=$('eStart').value,n=nights({start:a,end:$('eEnd').value}),many=n>1&&n<=31;$('eProg').innerHTML=many?`Programm für jeden Tag${Array.from({length:n},(_,i)=>`<input data-p="${i}" id="pr${i}" maxlength="200" aria-label="Programm ${fd(add(a,i))}" placeholder="Tag ${i+1}, ${fd(add(a,i))}" value="${esc(cur.prog[i])}">`).join('')}`:'';if(cur.auto&&!cur.list.some(x=>x.ok)){cur.list=packFor(cur.scene,n);edList()}}
 function edPic(){$('cover').innerHTML=pic(cur);$('phRow').hidden=!assets;$('phX').hidden=!cur.photo;$('pick').innerHTML=(own||[]).map(i=>`<button type="button" data-own="${esc(i)}" aria-pressed="${cur.photo===i}"><div class="pic">${small({photo:i,title:'eigenes Bild'})}</div>Eigenes</button>`).join('')+Object.keys(SCN).flatMap(k=>[0,1,2].map(i=>k+i)).map(k=>`<button type="button" data-k="${k}" aria-pressed="${!cur.photo&&k===sk(cur.scene)}"><div class="pic">${small({scene:k})}</div>${SCN[base(k)][0]}</button>`).join('')}
 function edList(){$('eList').innerHTML=cur.list.map((x,i)=>`<div class="chk"><input type="checkbox" id="k${i}" data-c="${i}" ${x.ok?'checked':''}><span><label for="k${i}">${esc(x.t)}</label></span><button type="button" data-r="${i}" aria-label="${esc(x.t)} entfernen">Entfernen</button></div>`).join('')}
-function edInfo(){edProg();const a=$('eStart').value,b=$('eEnd').value;if(!valid(a)||!valid(b)||b<a){$('eInfo').textContent=b&&a&&b<a?'Das Ende liegt vor dem Anfang.':'';return}
+function edInfo(){edProg();const a=$('eStart').value,b=$('eEnd').value;if(!valid(a)||!valid(b)||b<a){$('eAlt').innerHTML='';$('eInfo').textContent=b&&a&&b<a?'Das Ende liegt vor dem Anfang.':'';return}edAlt();
  const ds=Array.from({length:diff(a,b)+1},(_,i)=>add(a,i)),lv=ds.filter(d=>!off(d)).length,o=trips.find(t=>t.id!==cur.id&&t.start<=b&&t.end>=a),r=[`${ds.length} ${ds.length===1?'Tag':'Tage'}`,lv?`${lv} ${lv===1?'Urlaubstag':'Urlaubstage'} nötig`:'kein Urlaubstag nötig'];
  const sc=ds.filter(d=>known(d)&&wd(d)<5&&!pub(d)&&!ferien(d)).length;if(sc)r.push(`${sc} ${sc===1?'Schultag':'Schultage'}`);if(ds.some(d=>days[d]?.busy))r.push('enthält gesperrte Tage');if(o)r.push(`überschneidet sich mit „${o.title}“`);$('eInfo').textContent=r.join(', ')+'.'}
 $('eStart').onchange=()=>{const n=Math.max(0,diff(cur.start,cur.end)),a=$('eStart').value;if(valid(a)){const e=add(a,n);$('eEnd').value=e>END?END:e;cur.start=a;cur.end=$('eEnd').value}edInfo()};
 $('eEnd').onchange=()=>{if(valid($('eEnd').value))cur.end=$('eEnd').value;edInfo()};
+const setDates=(a,b)=>{$('eStart').value=cur.start=a;$('eEnd').value=cur.end=b;edInfo()};
+$('eMove').onclick=e=>{const d=e.target.dataset,a=$('eStart').value,b=$('eEnd').value;if(!valid(a)||!valid(b)||b<a)return;const mv=+d.mv||0,x=add(a,mv),y=add(b,mv+(+d.len||0));if((d.mv||d.len)&&valid(x)&&valid(y)&&y>=x)setDates(x,y)};
+$('eAlt').onclick=e=>{const d=e.target.dataset;if(d.a)setDates(d.a,d.b)};
+/* freie Termine mit ähnlicher Länge im selben Monat */
+function edAlt(){const a=$('eStart').value,n=nights({start:a,end:$('eEnd').value}),keep=trips;trips=trips.filter(t=>t.id!==cur.id);const l=best(mo(a),n<2?'tag':n<3?'we':n<6?'kurz':n<12?'woche':'lang',[],4,+a.slice(0,4),true).filter(x=>x.s!==a).slice(0,3);trips=keep;$('eAlt').innerHTML=l.length?'<span>Andere freie Termine:</span>'+l.map(x=>`<button type="button" data-a="${x.s}" data-b="${x.e}">${fr(x.s,x.e)}</button>`).join(''):'';$('eMove').querySelector('[data-len="-1"]').disabled=n<2}
 $('pick').onclick=e=>{const w=e.target.closest('[data-own]'),b=e.target.closest('[data-k]'),x=$('pick').scrollLeft;if(w){cur.photo=w.dataset.own;edPic();$('pick').scrollLeft=x;return}if(!b)return;cur.scene=b.dataset.k;cur.photo='';if(cur.auto&&!cur.list.some(y=>y.ok))cur.list=packFor(cur.scene,nights({start:$('eStart').value,end:$('eEnd').value}));edPic();edList();$('pick').scrollLeft=x};
 $('eList').onclick=e=>{const c=e.target.dataset;if(c.c!=null){cur.list[c.c].ok=e.target.checked;cur.auto=false}else if(c.r!=null){cur.list.splice(c.r,1);cur.auto=false;edList()}};
 const addItem=()=>{const v=$('eAdd').value.trim();if(!v)return;cur.list.push({t:v.slice(0,80),ok:false});cur.auto=false;$('eAdd').value='';edList();$('eAdd').focus()};
@@ -312,7 +319,7 @@ $('pUp').onclick=()=>{onUp=id=>pMonth?setM({photo:id}):phGrid();$('phF').click()
 let sure='';$('pG').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.ph)setM({photo:d.ph});else if(d.sc)setM({scene:d.sc});else if(d.del){if(sure!==d.del){sure=d.del;b.textContent='Wirklich löschen?';return}if(!can())return;b.disabled=true;try{await put('photos/'+d.del,null);own=(own||[]).filter(i=>i!==d.del);assets?.delete(d.del).catch(x=>console.warn(x));phGrid();render()}catch(x){err(x);b.disabled=false}}};
 
 $('edF').onsubmit=async e=>{e.preventDefault();pull();if(!cur.title.trim()){$('eTitle').focus();return}if(!valid(cur.start)||!valid(cur.end)||cur.end<cur.start){$('eInfo').textContent='Bitte prüft die Daten: Das Ende darf nicht vor dem Anfang liegen.';$('eEnd').focus();return}if(!can())return;
- const{auto,...t}=cur;t.prog=Array.from(t.prog.slice(0,nights(t)),x=>x||'');t.id||=newId();t.title=t.title.trim();$('eSave').disabled=true;try{await put('trips/'+t.id,body(t));$('ed').close();goTo(t.start);S.w=mon(t.start);render();toast('Gespeichert: '+t.title)}catch(x){err(x)}$('eSave').disabled=false};
+ const{auto,...t}=cur;t.prog=Array.from(t.prog.slice(0,nights(t)),x=>x||'');t.id||=newId();t.title=t.title.trim();const old=trips.find(x=>x.id===t.id);$('eSave').disabled=true;try{await put('trips/'+t.id,body(t));$('ed').close();goTo(t.start);S.w=mon(t.start);render();old?toast(`Geändert: ${t.title}, ${fr(t.start,t.end)}`,'Rückgängig',()=>put('trips/'+t.id,body(old)).catch(err)):toast('Gespeichert: '+t.title)}catch(x){err(x)}$('eSave').disabled=false};
 $('eDel').onclick=async()=>{const t=trips.find(x=>x.id===cur.id);if(!t||!can())return;try{await put('trips/'+t.id,null);$('ed').close();toast('Gelöscht: '+t.title,'Rückgängig',()=>put('trips/'+t.id,body(t)).catch(err))}catch(x){err(x)}};
 
 /* ---------- Jahr füllen ---------- */
@@ -348,7 +355,7 @@ const dayItems=s=>items.filter(i=>occ(i,s));
 const goD=n=>{S.day=clampD(add(S.day,n));render()};
 function vDay(){const s=S.day,x=tripOn(s),l=dayItems(s),now=today(),p=pub(s),f=ferien(s),open=x?x.list.filter(y=>!y.ok).length:0;
  return`<section class="band tint"><div class="wrap"><div class="dayv"><div><div class="pic big">${pic(x||{scene:MON[mo(s)][2]})}<div class="in"><span style="font-size:20px;font-weight:600">${s===now?'Heute, ':s===add(now,1)?'Morgen, ':''}${WDL[wd(s)]}</span><b>${+s.slice(8)}.</b><span style="font-size:24px;font-weight:700">${MON[mo(s)][0]} ${s.slice(0,4)}</span><div class="btm">${x?`<strong>${esc(x.title)}</strong>${dayOf(x,s).replace('</span>','</span><br>')}${x.time&&s===x.start?'Abfahrt '+esc(x.time)+(open?', ':''):''}${open?open+' Sachen noch nicht gepackt':''}`:[p,f].filter(Boolean).join(', ')}</div></div></div>
- <div class="bar" style="margin-top:12px"><button class="sq" data-gd="-1" aria-label="Voriger Tag" ${s<=MIN?'disabled':''}>‹</button><button class="sq" data-gd="1" aria-label="Nächster Tag" ${s>=END?'disabled':''}>›</button><button id="today" ${s===clampD(now)?'disabled':''}>Heute</button>${s>='2027'?x?`<button data-t="${x.id}">Ausflug öffnen</button>`:`<button data-new="${s}">Ausflug planen</button>`:''}</div></div>
+ <div class="bar" style="margin-top:12px"><button class="sq" data-gd="-1" aria-label="Voriger Tag" ${s<=MIN?'disabled':''}>‹</button><button class="sq" data-gd="1" aria-label="Nächster Tag" ${s>=END?'disabled':''}>›</button><button id="today" ${s===clampD(now)?'disabled':''}>Heute</button>${s>='2027'?x?`<button data-t="${x.id}">Ausflug ändern</button>`:`<button data-new="${s}">Ausflug planen</button>`:''}</div></div>
  <div><h2 style="margin-bottom:14px">Tagesplan</h2><form class="quick" id="qF"><input id="qk" maxlength="120" aria-label="Neuer Eintrag" placeholder="z. B. 15:30 Zahnarzt mit Mia"><button class="pri">Eintragen</button><button type="button" id="itNew">Mit Details</button></form>
  ${l.map(i=>{const ok=i.done.includes(s);return`<div class="it ${ok?'ok':''}"><input type="checkbox" id="d-${i.id}" data-done="${i.id}" data-on="${s}" ${ok?'checked':''} aria-label="${esc(i.title)} erledigt"><time>${i.time}</time><button data-it="${i.id}">${esc(i.title)}<small>${[esc(i.who),REP[i.rep],i.rem===''?'':'mit Erinnerung'].filter(Boolean).join(', ')}</small></button></div>`}).join('')||`<p>${itReady?'Noch nichts eingetragen. Schreib einfach los, eine Uhrzeit wird erkannt.':'Einträge werden geladen …'}</p>`}
  ${dl?`<div style="margin-top:22px"><h3>Erinnerungen aufs Handy</h3><p style="margin:4px 0 10px">Diese Seite kann nur klingeln, solange sie offen ist. Mit der Kalenderdatei erinnert euch das Handy selbst. Nach Änderungen bitte neu laden und öffnen.</p><button id="ics" ${items.length+trips.length?'':'disabled'}>Kalenderdatei laden (.ics)</button></div>`:''}</div></div></div></section>`}
