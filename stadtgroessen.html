@@ -1001,8 +1001,8 @@ const city=()=>by(S.list[S.r]);
 const kmpp=()=>111.32*Math.cos(ly(V.y)*RAD)/V.z; // km pro Pixel
 const home=c=>({x:c.c[0],y:my(c.c[1]),z:Math.max(Math.min(W,H)/16,W/(c.q?19:27))*111.32*Math.cos(c.c[1]*RAD)});
 function fit(e){
-  const top=$('sign').offsetHeight+18,w=e.b[2]-e.b[0],h=e.b[3]-e.b[1],z=Math.min((W-40)/w,(H-top-26)/h);
-  return{x:e.ox+(e.b[0]+e.b[2])/2,y:e.oy+(e.b[1]+e.b[3])/2-(top-26)/2/z,z};
+  const top=$('sign').offsetHeight+18,w=e.b[2]-e.b[0],h=e.b[3]-e.b[1],z=Math.min((W-96)/w,(H-top-26)/h);
+  return{x:e.ox+(e.b[0]+e.b[2])/2+28/z,y:e.oy+(e.b[1]+e.b[3])/2-(top-26)/2/z,z};
 }
 function ask(){if(!dirty){dirty=true;requestAnimationFrame(()=>{dirty=false;paint()})}}
 function fly(t){
@@ -1048,23 +1048,29 @@ function paint(){
     if(km<.09)line(d.r1,'#d5822b',3.4*g+1.4);line(d.r1,'#fbb04f',km<.09?3.4*g:1.8);
     cx.restore();
   }
-  if(S.shown&&edge){T(edge.ox,edge.oy);cx.fillStyle='#e0261826';cx.fill(edge.p,'evenodd');line(edge.p,'#fff',5);line(edge.p,'#e02618',2.6)}
+  const cut=S.shown&&edge;
+  if(cut){ // Auflösung: alles außerhalb abdunkeln, nur das Stadtgebiet bleibt hell
+    T(edge.ox,edge.oy);const m=new Path2D;m.rect(x0-edge.ox-1,y0-edge.oy-1,x1-x0+2,y1-y0+2);m.addPath(edge.p);
+    cx.fillStyle='#0c1c4fb8';cx.fill(m,'evenodd');cx.fillStyle='#ff3b2420';cx.fill(edge.p,'evenodd');
+    line(edge.p,'#fff',6);line(edge.p,'#e02618',3.2)}
   // Beschriftung: wichtigste zuerst, nichts überlappt
   cx.setTransform(R,0,0,R,0,0);cx.textAlign='center';cx.textBaseline='middle';
-  const px=(W/2+(c.c[0]-V.x)*z),py=(H/2+(my(c.c[1])-V.y)*z),box=[[px-16,py-42,px+16,py+4]],s=$('sign');
+  const inside=(x,y)=>{T(edge.ox,edge.oy);const r=cx.isPointInPath(edge.p,x*R,y*R,'evenodd');cx.setTransform(R,0,0,R,0,0);return r};
+  const px=(W/2+(c.c[0]-V.x)*z),py=(H/2+(my(c.c[1])-V.y)*z),box=cut?[]:[[px-16,py-42,px+16,py+4]],s=$('sign');
   box.push([0,0,s.offsetLeft+s.offsetWidth,s.offsetTop+s.offsetHeight],[W-66,H-160,W,H]);
   const label=(t,lon,lat,size,w,col)=>{
     const x=W/2+(lon-V.x)*z,y=H/2+(my(lat)-V.y)*z;if(x<0||y<0||x>W||y>H)return;
     cx.font=`${w} ${size}px Overpass,Arial,sans-serif`;const m=cx.measureText(t).width/2+5,b=[x-m,y-size*.7,x+m,y+size*.7];
     if(b[0]<2||b[2]>W-2||box.some(q=>q[0]<b[2]&&q[2]>b[0]&&q[1]<b[3]&&q[3]>b[1]))return;box.push(b);
-    cx.lineWidth=3.5;cx.strokeStyle='#fffffff0';cx.strokeText(t,x,y);cx.fillStyle=col;cx.fillText(t,x,y)};
+    const out=cut&&!inside(x,y);cx.lineWidth=3.5;cx.strokeStyle=out?'#0c1c4f99':'#fffffff0';cx.strokeText(t,x,y);cx.fillStyle=out?'#c3cbe6':col;cx.fillText(t,x,y)};
   if(deg>12&&base)for(const l of MAP.land)if(l.r<=(deg>60?2:deg>25?4:6))label(l.n,l.x,l.y,15,700,'#55505c');
   if(base&&(!d||km>.12)&&deg<40)for(const[n,x,y,r]of MAP.places)if(r<=(deg>20?2:deg>10?4:deg>5?6:10)&&n!==c.n)label(n,x,y,r<4?16:14,r<4?700:500,'#2e2b33');
   if(d&&km<.14)for(const[n,x,y]of d.p)label(n,x,y,14,700,'#5b5763');
-  // rote Nadel
+  // rote Nadel, bei der Auflösung würde sie kleine Städte verdecken
+  if(!cut){
   cx.beginPath();cx.moveTo(px,py);cx.bezierCurveTo(px-3,py-12,px-14,py-16,px-14,py-27);cx.arc(px,py-27,14,Math.PI,0);cx.bezierCurveTo(px+14,py-16,px+3,py-12,px,py);
   cx.fillStyle='#ea4335';cx.fill();cx.lineWidth=1.5;cx.strokeStyle='#a52714';cx.stroke();
-  cx.beginPath();cx.arc(px,py-27,5,0,7);cx.fillStyle='#7d160b';cx.fill();
+  cx.beginPath();cx.arc(px,py-27,5,0,7);cx.fillStyle='#7d160b';cx.fill()}
   const k=[.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000].filter(k=>k/km<115).pop()||.1;
   $('kmbar').innerHTML=`${k<1?k*1000+' m':f(k)+' km'}<i style="width:${k/km}px"></i>`;
 }
@@ -1165,12 +1171,19 @@ function who(){
   if(o.children.length!==S.n)o.innerHTML=Array.from({length:S.n},(_,p)=>`<label style="--c:${COL[p]}"><i></i><input id="name${p}" maxlength="12" autocomplete="off" aria-label="Name von Spieler ${p+1}" placeholder="Spieler ${p+1}" value="${esc(names[p]||'')}"><b></b></label>`).join('');
   [...o.children].forEach((e,p)=>{e.classList.toggle('on',p===t);e.lastChild.textContent=f(total(p))});
 }
+// getrennte Stücke des Stadtgebiets zählen (Löcher laufen andersherum, Krümel unter 1 % zählen nicht)
+function parts(c){
+  const a=c.d.split('M').slice(1).map(r=>{const q=r.replace('Z','').split(' ').map(t=>t.split(',').map(Number));
+    return q.reduce((s,p,i)=>{const n=q[(i+1)%q.length];return s+p[0]*n[1]-n[0]*p[1]},0)}),m=a.reduce((x,y)=>Math.abs(y)>Math.abs(x)?y:x,0);
+  return a.filter(x=>x/m>.01).length;
+}
+function extra(c){const n=parts(c);return `Hell ist alles, was zur Stadt gehört${n>1?`, hier ${n} getrennte Teile`:''}. ${c.t||''}`}
 function say(){
   if(S.shown){
     const c=city(),g=S.g[S.r];
-    if(S.n<2)return $('msg').innerHTML=`<strong>${f(pts(g[0],c.a))} Punkte</strong>${verdict(g[0],c.a)} ${c.t||''}`;
+    if(S.n<2)return $('msg').innerHTML=`<strong>${f(pts(g[0],c.a))} Punkte</strong>${verdict(g[0],c.a)} ${extra(c)}`;
     const l=Object.keys(g).map(p=>[+p,pts(g[p],c.a)]).sort((a,b)=>b[1]-a[1]),top=l.filter(q=>q[1]===l[0][1]);
-    return $('msg').innerHTML=`<strong>${esc(top.map(q=>nam(q[0])).join(' und '))} ${top.length>1?'liegen':'liegt'} am nächsten dran.</strong>${l.map(q=>`${esc(nam(q[0]))} +${f(q[1])}`).join(', ')}. ${c.t||''}`;
+    return $('msg').innerHTML=`<strong>${esc(top.map(q=>nam(q[0])).join(' und '))} ${top.length>1?'liegen':'liegt'} am nächsten dran.</strong>${l.map(q=>`${esc(nam(q[0]))} +${f(q[1])}`).join(', ')}. ${extra(c)}`;
   }
   if(S.n>1)return $('msg').innerHTML=`<strong>${esc(nam(turn()))} ist dran.</strong>${count()?'Der Tipp davor bleibt bis zum Schluss geheim.':'Trag ein, wie groß die Stadt ist.'}`;
   $('msg').textContent=S.r?'Trag die nächste Stadt auf der Leiste ein.':'Schau dich auf der Karte um. Dann tippe auf die Leiste, wo die Stadt hingehört.';
